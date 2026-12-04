@@ -39,9 +39,11 @@ unsolvable_puzzle_tests = [
 @pytest.mark.parametrize("board_string, goal, expected_length", puzzle_tests)
 def test_minimum_moves(board_string, goal, expected_length):
     print(f'python puzzle_solver.py "{board_string}" {goal}')
-    moves = make_solver(board_string, goal, force_piece_solver).solve()
+    solver = make_solver(board_string, goal, force_piece_solver)
+    moves = solver.solve()
     assert moves is not None
     assert len(moves) == expected_length
+    print(f"number of moves: {len(moves)} - evaluated positions: {solver.n_positions}")
 
 @pytest.mark.parametrize("board_string, goal, expected_positions", unsolvable_puzzle_tests)
 def test_no_solution(board_string, goal, expected_positions):

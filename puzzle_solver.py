@@ -9,6 +9,8 @@ from typing import ClassVar
 import numpy as np
 import numpy.typing as npt
 
+from search_graph import draw
+
 CharArray = npt.NDArray[np.str_]
 
 class PuzzleSolver(ABC):
@@ -397,10 +399,15 @@ if __name__ == "__main__":
     parser.add_argument("goal", help="goal cell in algebraic notation, e.g. d3")
     parser.add_argument("--piece-solver", action="store_true",
                         help="force the general piece-by-piece solver")
+    parser.add_argument("--draw-file", help="draw the search graph into an SVG file")
+    parser.add_argument("--draw-prog", choices=["dot", "twopi", "fdp"], default="dot", help="Graphviz layout program")
     args = parser.parse_args()
 
     try:
         solver = make_solver(args.board, args.goal, args.piece_solver)
     except ValueError as err:
         sys.exit(f"Error: {err}")
+
     solver.run()
+    if args.draw_file:
+        draw(solver.graph, final=solver.final_board, path=args.draw_file, prog=args.draw_prog)
