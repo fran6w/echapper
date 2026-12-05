@@ -254,7 +254,9 @@ class PieceSolver(PuzzleSolver):
         while current_boards:
 
             # next positions to explore
-            next_boards = []
+            # priority_boards: boards where goal is empty
+            # normal_boards: other boards
+            priority_boards, normal_boards = [], []
 
             # loop on positions to explore
             for board_string, board_array in current_boards:
@@ -278,9 +280,10 @@ class PieceSolver(PuzzleSolver):
                         return self.get_solution(new_board_string)
 
                     # add position to future explorations
+                    next_boards = priority_boards if (from_row, from_col) == self.goal else normal_boards
                     next_boards.append((new_board_string, new_board_array))
 
-            current_boards = next_boards
+            current_boards = priority_boards + normal_boards
 
         return None
 
@@ -322,17 +325,17 @@ class HoleSolver(PuzzleSolver):
 
         raise ValueError("No hole in the board")
 
-    def legal_moves(self, board_array: CharArray, hole: tuple[int, int]) -> Iterator[tuple[str, int, int, int, int]]:
+    def legal_moves(self, board_array: CharArray, hole: tuple[int, int]) -> Iterator[tuple[str, int, int]]:
         """
         Iterator on all possible moves in the board
-        yield: piece, from_row, from_col, to_row, to_col
+        yield: piece, from_row, from_col
         """
         to_row, to_col = hole
 
         for (row_step, col_step), pieces in self._STEPS:
             from_row, from_col = to_row - row_step, to_col - col_step
             if (0 <= from_row < self.n_rows) and (0 <= from_col < self.n_cols) and board_array[from_row, from_col] in pieces:
-                yield board_array[from_row, from_col], from_row, from_col, to_row, to_col
+                yield board_array[from_row, from_col], from_row, from_col
 
     def solve(self) -> list[str] | None:
         """
@@ -354,15 +357,17 @@ class HoleSolver(PuzzleSolver):
         while current_boards:
 
             # next positions to explore
-            next_boards = []
+            # priority_boards: boards where goal is empty
+            # normal_boards: other boards
+            priority_boards, normal_boards = [], []
 
             # loop on positions to explore
             for board_string, board_array, hole in current_boards:
 
                 # loop on legal moves
-                for piece, from_row, from_col, to_row, to_col in self.legal_moves(board_array, hole):
+                for piece, from_row, from_col in self.legal_moves(board_array, hole):
 
-                    new_board_array = self.perform_move(board_array, piece, from_row, from_col, to_row, to_col)
+                    new_board_array = self.perform_move(board_array, piece, from_row, from_col, *hole)
                     new_board_string = self.board_array_to_board_string(new_board_array)
 
                     # check whether position has not already been visited
@@ -370,17 +375,18 @@ class HoleSolver(PuzzleSolver):
                         continue
 
                     # add position to graph
-                    self.graph[new_board_string] = (board_string, f"{piece}{self.an(from_row, from_col)}-{self.an(to_row, to_col)}")
+                    self.graph[new_board_string] = (board_string, f"{piece}{self.an(from_row, from_col)}-{self.an(*hole)}")
 
                     # check if puzzle is solved
-                    if (piece == "K") and ((to_row, to_col) == self.goal):
+                    if (piece == "K") and (hole == self.goal):
                         self.final_board = new_board_string
                         return self.get_solution(new_board_string)
 
                     # add position to future explorations
+                    next_boards = priority_boards if (from_row, from_col) == self.goal else normal_boards
                     next_boards.append((new_board_string, new_board_array, (from_row, from_col)))
 
-            current_boards = next_boards
+            current_boards = priority_boards + normal_boards
 
         return None
 
@@ -400,7 +406,7 @@ if __name__ == "__main__":
     parser.add_argument("--piece-solver", action="store_true",
                         help="force the general piece-by-piece solver")
     parser.add_argument("--draw-file", help="draw the search graph into an SVG file")
-    parser.add_argument("--draw-prog", choices=["dot", "twopi", "fdp"], default="dot", help="Graphviz layout program")
+    parser.add_argument("--draw-prog", choices=["dot", "twopi", "sfdp"], default="dot", help="Graphviz layout program")
     args = parser.parse_args()
 
     try:
