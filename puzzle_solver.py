@@ -9,8 +9,6 @@ from typing import ClassVar
 import numpy as np
 import numpy.typing as npt
 
-from search_graph import draw
-
 CharArray = npt.NDArray[np.str_]
 
 class PuzzleSolver(ABC):
@@ -45,6 +43,8 @@ class PuzzleSolver(ABC):
         each board has 2 representations:
             - board_string: str, FEN-like
             - board_array: np.array of chars (only "K", "Q", "R", "B", "N", "_")
+        start_board: board of starting position
+        final_board: board of ending position
         """
 
         board_string = board_string.upper().strip()
@@ -55,7 +55,7 @@ class PuzzleSolver(ABC):
         self.graph = {board_string: ("", "")}
         # used for display
         self.start_board = board_string
-        self.final_board = self.start_board
+        self.final_board = None
 
     @property
     def n_positions(self) -> int:
@@ -92,7 +92,7 @@ class PuzzleSolver(ABC):
             raise ValueError(f"Goal {goal!r} is outside of the board (files a-{chr(len(rows[0]) + 96)}, ranks 1-{len(rows)})")
         return row, col
 
-    def to_display(self, board_string: str) -> str:
+    def to_display(self, board_string: str | None) -> str:
         """Display string for a FEN-like board, bottom row last, king in red and goal in bg green"""
         # labels of files
         lines = ["".join(f"  {chr(97 + i)}" for i in range(self.n_cols))]
@@ -145,9 +145,8 @@ class PuzzleSolver(ABC):
     def solve(self) -> list[str] | None:
         """Return a shortest list of moves, [] if already solved, None if unsolvable"""
 
-    def moves_to_str(self, moves: list[str] | None) -> str:
+    def moves_to_str(self, moves: list[str]) -> str:
         return " ".join([f"{i}. {move}" for i, move in enumerate(moves, 1)]) if moves else "already on the goal"
-
 
     def run(self) -> list[str] | None:
         print("Starting position:")
@@ -157,7 +156,7 @@ class PuzzleSolver(ABC):
         stop = perf_counter()
         duration = stop - start
         if moves is not None:
-            if len(moves) != 0:
+            if self.final_board is not None:
                 print("Ending position:")
                 print(self.to_display(self.final_board))
             print(f"Solution in {len(moves)} move{'s' if len(moves) != 1 else ''} (found in {duration:.2f} seconds):")
@@ -172,6 +171,7 @@ class PuzzleSolver(ABC):
     def an(row: int, col: int) -> str:
         """algebraic notation"""
         return f"{chr(97+col)}{row+1}"
+
 
 class PieceSolver(PuzzleSolver):
     """
@@ -191,7 +191,7 @@ class PieceSolver(PuzzleSolver):
 
     def __init__(self, board_string: str, goal: str) -> None:
         super().__init__(board_string, goal)
-        self.multi_step_possible = board_string.count("_") > 1  # if a single empty cell, multi step is not possible
+        self.multi_step_possible = self.start_board.count("_") > 1  # if a single empty cell, multi step is not possible
 
     def possible_moves(self, board_array: CharArray, piece: str, from_row: int, from_col: int) -> Iterator[tuple[int, int]]:
         """
@@ -254,9 +254,7 @@ class PieceSolver(PuzzleSolver):
         while current_boards:
 
             # next positions to explore
-            # priority_boards: boards where goal is empty
-            # normal_boards: other boards
-            priority_boards, normal_boards = [], []
+            next_boards = []
 
             # loop on positions to explore
             for board_string, board_array in current_boards:
@@ -280,12 +278,12 @@ class PieceSolver(PuzzleSolver):
                         return self.get_solution(new_board_string)
 
                     # add position to future explorations
-                    next_boards = priority_boards if (from_row, from_col) == self.goal else normal_boards
                     next_boards.append((new_board_string, new_board_array))
 
-            current_boards = priority_boards + normal_boards
+            current_boards = next_boards
 
         return None
+
 
 class HoleSolver(PuzzleSolver):
     """
@@ -342,16 +340,17 @@ class HoleSolver(PuzzleSolver):
         Solves the puzzle using a breadth-first search, can be called repeatedly.
         """
 
-        # current_boards is the list of board positions to explore
         # initialized with the starting position
         self.graph = {self.start_board: ("", "")}
         board_array = self.board_string_to_board_array(self.start_board)
-        current_boards = [(self.start_board, board_array, self.find_hole(board_array))]
-        self.final_board = self.start_board
+        self.final_board = None
 
         # in case King is already on goal cell
-        if current_boards[0][1][self.goal] == "K":
+        if board_array[self.goal] == "K":
             return self.get_solution(self.start_board)
+
+        # current_boards is the list of board positions to explore
+        current_boards = [(self.start_board, board_array, self.find_hole(board_array))]
 
         # current positions to explore
         while current_boards:
@@ -415,5 +414,7 @@ if __name__ == "__main__":
         sys.exit(f"Error: {err}")
 
     solver.run()
+
     if args.draw_file:
+        from search_graph import draw
         draw(solver.graph, final=solver.final_board, path=args.draw_file, prog=args.draw_prog)
