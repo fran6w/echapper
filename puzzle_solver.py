@@ -417,4 +417,8 @@ if __name__ == "__main__":
 
     if args.draw_file:
         from search_graph import draw
+        start = perf_counter()
         draw(solver.graph, final=solver.final_board, path=args.draw_file, prog=args.draw_prog)
+        stop = perf_counter()
+        duration = stop - start
+        print(f"Search graph generared in {duration:.2f} seconds")
